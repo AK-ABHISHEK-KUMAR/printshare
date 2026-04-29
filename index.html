@@ -1,0 +1,1584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="PrintShare — Secure temporary document sharing for print shops">
+  <title>PrintShare — Secure Doc Sharing</title>
+
+  <!-- PDF.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- Supabase -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.39.0/dist/umd/supabase.js"></script>
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+  <style>
+    /* =============================================
+       DESIGN TOKENS
+    ============================================= */
+    :root {
+      --bg: #06090f;
+      --bg-2: #0c1220;
+      --card: #0f1a2e;
+      --card-hover: #132035;
+      --border: #1a2d4a;
+      --border-bright: #2a4a70;
+      --amber: #f59e0b;
+      --amber-dim: #92620a;
+      --amber-glow: rgba(245,158,11,0.15);
+      --blue: #3b82f6;
+      --blue-dim: #1d4ed8;
+      --red: #ef4444;
+      --green: #10b981;
+      --text: #e8f0fe;
+      --text-2: #8ba0bb;
+      --text-3: #4a6380;
+      --radius: 12px;
+      --shadow: 0 8px 32px rgba(0,0,0,0.6);
+    }
+
+    /* =============================================
+       RESET & BASE
+    ============================================= */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Space Mono', monospace;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 80% 60% at 50% -10%, rgba(59,130,246,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 40% at 80% 80%, rgba(245,158,11,0.05) 0%, transparent 50%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    #app { position: relative; z-index: 1; }
+
+    /* =============================================
+       TYPOGRAPHY
+    ============================================= */
+    h1, h2, h3 { font-family: 'Syne', sans-serif; }
+
+    /* =============================================
+       UPLOAD PAGE
+    ============================================= */
+    .upload-page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 40px 20px 80px;
+    }
+
+    .nav-bar {
+      width: 100%;
+      max-width: 680px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 60px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo-icon {
+      width: 36px;
+      height: 36px;
+      background: var(--amber-glow);
+      border: 1px solid var(--amber-dim);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+
+    .logo-text {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: -0.3px;
+    }
+
+    .logo-text span { color: var(--amber); }
+
+    .tag-badge {
+      font-size: 10px;
+      font-family: 'Space Mono', monospace;
+      padding: 3px 8px;
+      border: 1px solid var(--border-bright);
+      border-radius: 20px;
+      color: var(--text-2);
+      letter-spacing: 1px;
+    }
+
+    .upload-hero {
+      text-align: center;
+      margin-bottom: 48px;
+      max-width: 520px;
+    }
+
+    .upload-hero h1 {
+      font-size: clamp(28px, 5vw, 42px);
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -1px;
+      margin-bottom: 14px;
+    }
+
+    .upload-hero h1 em {
+      font-style: normal;
+      color: var(--amber);
+    }
+
+    .upload-hero p {
+      font-size: 14px;
+      color: var(--text-2);
+      line-height: 1.7;
+    }
+
+    /* Upload Card */
+    .upload-card {
+      width: 100%;
+      max-width: 580px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 32px;
+      box-shadow: var(--shadow);
+    }
+
+    /* Drop Zone */
+    .drop-zone {
+      border: 2px dashed var(--border-bright);
+      border-radius: 14px;
+      padding: 48px 32px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      position: relative;
+      background: rgba(255,255,255,0.01);
+    }
+
+    .drop-zone:hover, .drop-zone.dragging {
+      border-color: var(--amber);
+      background: var(--amber-glow);
+    }
+
+    .drop-zone.has-file {
+      border-color: var(--green);
+      background: rgba(16,185,129,0.05);
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-icon {
+      font-size: 40px;
+      margin-bottom: 12px;
+      display: block;
+      transition: transform 0.25s ease;
+    }
+
+    .drop-zone:hover .drop-icon { transform: translateY(-4px); }
+
+    .drop-zone h3 {
+      font-family: 'Syne', sans-serif;
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .drop-zone p {
+      font-size: 12px;
+      color: var(--text-3);
+    }
+
+    /* File Preview */
+    .file-preview {
+      display: none;
+      align-items: center;
+      gap: 14px;
+      padding: 16px;
+      background: rgba(16,185,129,0.08);
+      border: 1px solid rgba(16,185,129,0.2);
+      border-radius: 10px;
+      margin-top: 16px;
+    }
+
+    .file-preview.visible { display: flex; }
+
+    .file-type-badge {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      background: var(--bg-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      flex-shrink: 0;
+    }
+
+    .file-info { flex: 1; min-width: 0; }
+
+    .file-info .name {
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .file-info .size {
+      font-size: 11px;
+      color: var(--text-2);
+      margin-top: 2px;
+    }
+
+    .file-remove-btn {
+      background: none;
+      border: none;
+      color: var(--text-3);
+      cursor: pointer;
+      font-size: 18px;
+      padding: 4px;
+      border-radius: 4px;
+      transition: color 0.2s;
+      flex-shrink: 0;
+    }
+
+    .file-remove-btn:hover { color: var(--red); }
+
+    /* Expiry Section */
+    .section-label {
+      font-size: 11px;
+      font-family: 'Space Mono', monospace;
+      letter-spacing: 1.5px;
+      color: var(--text-3);
+      text-transform: uppercase;
+      margin: 24px 0 10px;
+    }
+
+    .expiry-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+    }
+
+    .expiry-option {
+      position: relative;
+    }
+
+    .expiry-option input[type="radio"] {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+
+    .expiry-option label {
+      display: block;
+      text-align: center;
+      padding: 10px 6px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 12px;
+      font-family: 'Space Mono', monospace;
+      color: var(--text-2);
+      transition: all 0.2s ease;
+      background: var(--bg-2);
+    }
+
+    .expiry-option label span {
+      display: block;
+      font-size: 16px;
+      font-family: 'Syne', sans-serif;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 2px;
+    }
+
+    .expiry-option input:checked + label {
+      border-color: var(--amber);
+      background: var(--amber-glow);
+      color: var(--amber);
+    }
+
+    .expiry-option label:hover {
+      border-color: var(--border-bright);
+      background: var(--card-hover);
+    }
+
+    /* Custom expiry */
+    .custom-expiry-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .custom-expiry-row input[type="number"] {
+      width: 100px;
+      padding: 10px 12px;
+      background: var(--bg-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .custom-expiry-row input:focus { border-color: var(--amber); }
+
+    .custom-expiry-row label {
+      font-size: 13px;
+      color: var(--text-2);
+    }
+
+    /* Upload Button */
+    .upload-btn {
+      width: 100%;
+      margin-top: 24px;
+      padding: 16px;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      border: none;
+      border-radius: 12px;
+      color: #000;
+      font-family: 'Syne', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.3px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: all 0.25s ease;
+      box-shadow: 0 4px 20px rgba(245,158,11,0.3);
+    }
+
+    .upload-btn:hover:not(:disabled) {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 28px rgba(245,158,11,0.4);
+    }
+
+    .upload-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* Progress Bar */
+    .progress-bar-wrap {
+      display: none;
+      height: 6px;
+      background: var(--border);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 16px;
+    }
+
+    .progress-bar-wrap.visible { display: block; }
+
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--amber), var(--blue));
+      border-radius: 3px;
+      transition: width 0.3s ease;
+      width: 0%;
+    }
+
+    /* Success State */
+    .success-card {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 40px 32px;
+      background: var(--card);
+      border: 1px solid rgba(16,185,129,0.3);
+      border-radius: 20px;
+      box-shadow: var(--shadow), 0 0 40px rgba(16,185,129,0.05);
+      width: 100%;
+      max-width: 580px;
+    }
+
+    .success-card.visible { display: flex; }
+
+    .success-icon {
+      width: 72px;
+      height: 72px;
+      background: rgba(16,185,129,0.1);
+      border: 2px solid var(--green);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      margin-bottom: 20px;
+      animation: successPop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes successPop {
+      from { transform: scale(0); opacity: 0; }
+      to { transform: scale(1); opacity: 1; }
+    }
+
+    .success-card h2 {
+      font-size: 22px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+
+    .success-card p {
+      font-size: 13px;
+      color: var(--text-2);
+      margin-bottom: 28px;
+    }
+
+    .link-box {
+      width: 100%;
+      display: flex;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+
+    .link-input {
+      flex: 1;
+      padding: 12px 14px;
+      background: var(--bg-2);
+      border: 1px solid var(--border-bright);
+      border-radius: 10px;
+      color: var(--text);
+      font-family: 'Space Mono', monospace;
+      font-size: 12px;
+      outline: none;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .copy-btn {
+      padding: 12px 18px;
+      background: var(--amber);
+      border: none;
+      border-radius: 10px;
+      color: #000;
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .copy-btn:hover { background: #d97706; }
+
+    .expiry-info-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 10px 16px;
+      background: rgba(245,158,11,0.1);
+      border: 1px solid rgba(245,158,11,0.2);
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--amber);
+      width: 100%;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .upload-another-btn {
+      padding: 12px 24px;
+      background: transparent;
+      border: 1px solid var(--border-bright);
+      border-radius: 10px;
+      color: var(--text-2);
+      font-family: 'Space Mono', monospace;
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .upload-another-btn:hover {
+      border-color: var(--amber);
+      color: var(--amber);
+    }
+
+    /* Features strip */
+    .features {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      width: 100%;
+      max-width: 580px;
+      margin-top: 32px;
+    }
+
+    .feature-item {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .feature-icon { font-size: 22px; }
+
+    .feature-item h4 {
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .feature-item p {
+      font-size: 11px;
+      color: var(--text-3);
+      line-height: 1.6;
+    }
+
+    /* =============================================
+       VIEW PAGE
+    ============================================= */
+    .view-page {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .view-toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(6, 9, 15, 0.92);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      height: 60px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .toolbar-filename {
+      font-family: 'Syne', sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      max-width: 300px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .expiry-countdown {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      font-size: 12px;
+      font-family: 'Space Mono', monospace;
+      color: var(--text-2);
+    }
+
+    .expiry-countdown.urgent {
+      border-color: rgba(239,68,68,0.4);
+      color: var(--red);
+      background: rgba(239,68,68,0.08);
+      animation: pulse 1s ease infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+
+    .expiry-countdown.warning {
+      border-color: rgba(245,158,11,0.4);
+      color: var(--amber);
+      background: rgba(245,158,11,0.08);
+    }
+
+    .print-btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 18px;
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      border: none;
+      border-radius: 8px;
+      color: #000;
+      font-family: 'Syne', sans-serif;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .print-btn:hover {
+      box-shadow: 0 4px 16px rgba(245,158,11,0.35);
+      transform: translateY(-1px);
+    }
+
+    /* Document Viewer */
+    .doc-viewer {
+      flex: 1;
+      padding: 40px 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .pdf-page-wrap {
+      background: #fff;
+      border-radius: 4px;
+      box-shadow: 0 4px 32px rgba(0,0,0,0.5);
+      overflow: hidden;
+      max-width: 100%;
+    }
+
+    .pdf-page-wrap canvas {
+      display: block;
+      max-width: 100%;
+      height: auto;
+    }
+
+    .page-label {
+      font-size: 11px;
+      color: var(--text-3);
+      font-family: 'Space Mono', monospace;
+      text-align: center;
+    }
+
+    /* Image viewer */
+    .image-wrapper {
+      position: relative;
+      max-width: 900px;
+      width: 100%;
+    }
+
+    .image-wrapper img {
+      width: 100%;
+      border-radius: 4px;
+      box-shadow: 0 4px 32px rgba(0,0,0,0.5);
+      display: block;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .image-overlay {
+      position: absolute;
+      inset: 0;
+      background: transparent;
+      cursor: default;
+    }
+
+    /* Loading skeleton */
+    .skeleton {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+      padding: 60px 20px;
+    }
+
+    .skeleton-block {
+      background: linear-gradient(90deg, var(--card) 25%, var(--card-hover) 50%, var(--card) 75%);
+      background-size: 200% 100%;
+      border-radius: 8px;
+      animation: shimmer 1.5s infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* States */
+    .state-center {
+      min-height: 80vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 40px 20px;
+    }
+
+    .state-icon {
+      font-size: 64px;
+      margin-bottom: 24px;
+      display: block;
+    }
+
+    .state-center h2 {
+      font-size: 26px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .state-center p {
+      font-size: 14px;
+      color: var(--text-2);
+      max-width: 400px;
+      line-height: 1.7;
+    }
+
+    /* Security notice strip */
+    .security-strip {
+      text-align: center;
+      padding: 16px;
+      font-size: 11px;
+      color: var(--text-3);
+      letter-spacing: 0.3px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    /* =============================================
+       PRINT STYLES — Only document visible
+    ============================================= */
+    @media print {
+      body {
+        background: #fff !important;
+        color: #000 !important;
+      }
+
+      body::before { display: none !important; }
+
+      .view-toolbar,
+      .security-strip,
+      .page-label,
+      .expiry-countdown,
+      .print-btn {
+        display: none !important;
+      }
+
+      .doc-viewer {
+        padding: 0 !important;
+        gap: 0 !important;
+        background: #fff !important;
+      }
+
+      .pdf-page-wrap {
+        box-shadow: none !important;
+        border-radius: 0 !important;
+        page-break-after: always;
+        break-after: page;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+
+      .pdf-page-wrap canvas {
+        width: 100% !important;
+        height: auto !important;
+        display: block !important;
+      }
+
+      .image-wrapper {
+        max-width: 100% !important;
+        width: 100% !important;
+      }
+
+      .image-wrapper img {
+        width: 100% !important;
+        box-shadow: none !important;
+      }
+
+      .image-overlay { display: none !important; }
+    }
+
+    /* =============================================
+       UTILS & MISC
+    ============================================= */
+    .upload-status {
+      font-size: 12px;
+      color: var(--text-3);
+      margin-top: 10px;
+      text-align: center;
+      min-height: 18px;
+      transition: color 0.2s;
+    }
+
+    .upload-status.error { color: var(--red); }
+    .upload-status.success { color: var(--green); }
+
+    /* =============================================
+       RESPONSIVE
+    ============================================= */
+    @media (max-width: 600px) {
+      .features {
+        grid-template-columns: 1fr;
+      }
+
+      .expiry-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+
+      .toolbar-filename {
+        max-width: 140px;
+        font-size: 13px;
+      }
+
+      .view-toolbar {
+        padding: 0 14px;
+      }
+
+      .expiry-countdown {
+        display: none;
+      }
+
+      .print-btn span { display: none; }
+      .print-btn { padding: 8px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script>
+    'use strict';
+
+    /* ============================================================
+       ⚙️  CONFIGURATION — Replace with your Supabase credentials
+    ============================================================ */
+    const CONFIG = {
+      supabaseUrl:  'https://iifqxefnkzeysrcdlesc.supabase.co',
+      supabaseKey:  'sb_publishable_sxMWqXmS2kj5f3tVJh67Rg_6COXhCU1',
+      bucketName:   'secure-files',
+      tableName:    'shared_files',
+      maxSizeMB:    50,
+      allowedTypes: ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/bmp'],
+    };
+
+    /* ============================================================
+       INIT SUPABASE + PDF.js
+    ============================================================ */
+    const { createClient } = window.supabase;
+    const db = createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey);
+
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    /* ============================================================
+       ROUTER
+    ============================================================ */
+    const urlParams = new URLSearchParams(window.location.search);
+    const VIEW_ID = urlParams.get('view');
+
+    document.addEventListener('DOMContentLoaded', () => {
+      if (VIEW_ID) {
+        installSecurityHandlers();
+        initViewPage(VIEW_ID);
+      } else {
+        initUploadPage();
+      }
+    });
+
+    /* ============================================================
+       SECURITY — block download shortcuts on view page
+    ============================================================ */
+    function installSecurityHandlers() {
+      // Block context menu
+      document.addEventListener('contextmenu', e => e.preventDefault());
+
+      // Block save shortcuts; allow Ctrl+P for printing
+      document.addEventListener('keydown', e => {
+        const key = e.key.toLowerCase();
+        const ctrl = e.ctrlKey || e.metaKey;
+        if (ctrl && (key === 's' || key === 'u')) {
+          e.preventDefault();
+          e.stopPropagation();
+          return false;
+        }
+      });
+
+      // Prevent drag
+      document.addEventListener('dragstart', e => e.preventDefault());
+    }
+
+    /* ============================================================
+       UPLOAD PAGE
+    ============================================================ */
+    async function initUploadPage() {
+      renderUploadUI();
+      await cleanupExpired(); // Background cleanup
+    }
+
+    function renderUploadUI() {
+      document.getElementById('app').innerHTML = `
+        <div class="upload-page">
+          <nav class="nav-bar">
+            <div class="logo">
+              <div class="logo-icon">🔐</div>
+              <div class="logo-text">Print<span>Share</span></div>
+            </div>
+            <span class="tag-badge">SECURE · EPHEMERAL</span>
+          </nav>
+
+          <div class="upload-hero">
+            <h1>Share docs that <em>self-destruct</em> after printing</h1>
+            <p>Upload a document, get a shareable link, set an expiry. The shopkeeper can view &amp; print — but never download or keep a copy.</p>
+          </div>
+
+          <!-- Upload Card -->
+          <div class="upload-card" id="upload-card">
+            <div class="drop-zone" id="drop-zone">
+              <input type="file" id="file-input" accept=".pdf,.jpg,.jpeg,.png,.webp,.gif">
+              <span class="drop-icon">📄</span>
+              <h3>Drop your document here</h3>
+              <p>PDF, JPG, PNG, WEBP — up to ${CONFIG.maxSizeMB}MB</p>
+            </div>
+
+            <div class="file-preview" id="file-preview">
+              <div class="file-type-badge" id="file-type-badge">📄</div>
+              <div class="file-info">
+                <div class="name" id="file-name">filename.pdf</div>
+                <div class="size" id="file-size">0 KB</div>
+              </div>
+              <button class="file-remove-btn" id="file-remove-btn" title="Remove">✕</button>
+            </div>
+
+            <div class="section-label">⏰ &nbsp; Document expires in</div>
+
+            <div class="expiry-grid">
+              ${[
+                { val: 1,  label: '1', sub: 'hour' },
+                { val: 2,  label: '2', sub: 'hrs' },
+                { val: 4,  label: '4', sub: 'hrs' },
+                { val: 8,  label: '8', sub: 'hrs' },
+                { val: 24, label: '24', sub: 'hrs' },
+              ].map((o, i) => `
+                <div class="expiry-option">
+                  <input type="radio" name="expiry" id="exp-${o.val}" value="${o.val}" ${i === 0 ? 'checked' : ''}>
+                  <label for="exp-${o.val}"><span>${o.label}</span>${o.sub}</label>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="custom-expiry-row">
+              <input type="number" id="custom-hours" min="1" max="168" placeholder="or custom…" style="display:none">
+              <label id="custom-label" style="display:none">hours</label>
+            </div>
+
+            <button class="upload-btn" id="upload-btn" disabled>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              Select a file to upload
+            </button>
+
+            <div class="progress-bar-wrap" id="progress-wrap">
+              <div class="progress-bar" id="progress-bar"></div>
+            </div>
+
+            <div class="upload-status" id="upload-status"></div>
+          </div>
+
+          <!-- Success Card (hidden initially) -->
+          <div class="success-card" id="success-card">
+            <div class="success-icon">✓</div>
+            <h2>Document Uploaded!</h2>
+            <p id="success-desc">Your document is ready. Share the link below with the print shop.</p>
+            <div class="link-box">
+              <input type="text" class="link-input" id="share-link-input" readonly>
+              <button class="copy-btn" id="copy-btn">Copy</button>
+            </div>
+            <div class="expiry-info-badge">
+              ⏱ &nbsp; <span id="expiry-info-text">Expires in 1 hour</span>
+            </div>
+            <button class="upload-another-btn" id="upload-another-btn">+ Upload Another</button>
+          </div>
+
+          <!-- Features -->
+          <div class="features">
+            <div class="feature-item">
+              <span class="feature-icon">🔗</span>
+              <h4>View-Only Link</h4>
+              <p>Recipient can see and print. No download button, no way to save.</p>
+            </div>
+            <div class="feature-item">
+              <span class="feature-icon">💣</span>
+              <h4>Auto-Deletes</h4>
+              <p>Document is permanently removed from storage when it expires.</p>
+            </div>
+            <div class="feature-item">
+              <span class="feature-icon">🖨️</span>
+              <h4>Print-Ready</h4>
+              <p>Clean print output — UI chrome hidden, only the document prints.</p>
+            </div>
+          </div>
+        </div>
+      `;
+
+      setupUploadListeners();
+    }
+
+    function setupUploadListeners() {
+      const dropZone   = document.getElementById('drop-zone');
+      const fileInput  = document.getElementById('file-input');
+      const uploadBtn  = document.getElementById('upload-btn');
+      const removeBtn  = document.getElementById('file-remove-btn');
+      const anotherBtn = document.getElementById('upload-another-btn');
+      const copyBtn    = document.getElementById('copy-btn');
+
+      let selectedFile = null;
+
+      // Drag & Drop
+      dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragging'); });
+      dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragging'));
+      dropZone.addEventListener('drop', e => {
+        e.preventDefault();
+        dropZone.classList.remove('dragging');
+        const file = e.dataTransfer.files[0];
+        if (file) selectFile(file);
+      });
+
+      fileInput.addEventListener('change', () => {
+        if (fileInput.files[0]) selectFile(fileInput.files[0]);
+      });
+
+      removeBtn.addEventListener('click', clearFile);
+
+      uploadBtn.addEventListener('click', () => {
+        if (!selectedFile) return;
+        const expiryHours = getSelectedExpiry();
+        if (!expiryHours || expiryHours < 1) {
+          setStatus('Please select a valid expiry time.', 'error');
+          return;
+        }
+        uploadFile(selectedFile, expiryHours);
+      });
+
+      anotherBtn.addEventListener('click', () => {
+        document.getElementById('success-card').classList.remove('visible');
+        document.getElementById('upload-card').style.display = '';
+        clearFile();
+      });
+
+      copyBtn.addEventListener('click', () => {
+        const input = document.getElementById('share-link-input');
+        navigator.clipboard.writeText(input.value).then(() => {
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 2000);
+        });
+      });
+
+      // Custom expiry toggle
+      document.querySelectorAll('input[name="expiry"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+          // normal options selected; hide custom input
+        });
+      });
+
+      function selectFile(file) {
+        const maxBytes = CONFIG.maxSizeMB * 1024 * 1024;
+        if (!CONFIG.allowedTypes.includes(file.type)) {
+          setStatus('❌ Unsupported file type. Use PDF, JPG, PNG, or WEBP.', 'error');
+          return;
+        }
+        if (file.size > maxBytes) {
+          setStatus(`❌ File too large. Max ${CONFIG.maxSizeMB}MB allowed.`, 'error');
+          return;
+        }
+        selectedFile = file;
+        setStatus('');
+
+        // Update UI
+        document.getElementById('file-name').textContent = file.name;
+        document.getElementById('file-size').textContent = formatBytes(file.size);
+        document.getElementById('file-type-badge').textContent = getFileEmoji(file.type);
+        document.getElementById('file-preview').classList.add('visible');
+        dropZone.classList.add('has-file');
+        document.querySelector('.drop-icon').textContent = '✅';
+        dropZone.querySelector('h3').textContent = 'File selected';
+
+        uploadBtn.disabled = false;
+        uploadBtn.innerHTML = `
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Upload &amp; Get Link
+        `;
+      }
+
+      function clearFile() {
+        selectedFile = null;
+        fileInput.value = '';
+        document.getElementById('file-preview').classList.remove('visible');
+        dropZone.classList.remove('has-file');
+        document.querySelector('.drop-icon').textContent = '📄';
+        dropZone.querySelector('h3').textContent = 'Drop your document here';
+        uploadBtn.disabled = true;
+        uploadBtn.innerHTML = `
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Select a file to upload
+        `;
+        setStatus('');
+      }
+    }
+
+    function getSelectedExpiry() {
+      const checked = document.querySelector('input[name="expiry"]:checked');
+      if (checked) return parseInt(checked.value);
+      const custom = document.getElementById('custom-hours');
+      if (custom && custom.value) return parseInt(custom.value);
+      return 1;
+    }
+
+    async function uploadFile(file, expiryHours) {
+      const uploadBtn    = document.getElementById('upload-btn');
+      const progressWrap = document.getElementById('progress-wrap');
+      const progressBar  = document.getElementById('progress-bar');
+
+      uploadBtn.disabled = true;
+      uploadBtn.textContent = 'Uploading…';
+      progressWrap.classList.add('visible');
+      setStatus('Preparing upload…');
+
+      try {
+        // Generate unique path
+        const ext      = file.name.split('.').pop();
+        const fileId   = crypto.randomUUID();
+        const path     = `${fileId}.${ext}`;
+        const expiresAt = new Date(Date.now() + expiryHours * 3600 * 1000).toISOString();
+
+        setStatus('Uploading to secure vault…');
+        progressBar.style.width = '30%';
+
+        // Upload to Supabase Storage
+        const { error: uploadError } = await db.storage
+          .from(CONFIG.bucketName)
+          .upload(path, file, {
+            contentType: file.type,
+            cacheControl: '0',
+            upsert: false,
+          });
+
+        if (uploadError) throw uploadError;
+        progressBar.style.width = '70%';
+        setStatus('Registering document…');
+
+        // Insert record into DB
+        const { data, error: dbError } = await db
+          .from(CONFIG.tableName)
+          .insert({
+            id:            fileId,
+            original_name: file.name,
+            storage_path:  path,
+            content_type:  file.type,
+            file_size:     file.size,
+            expires_at:    expiresAt,
+          })
+          .select()
+          .single();
+
+        if (dbError) throw dbError;
+        progressBar.style.width = '100%';
+
+        // Show success
+        setTimeout(() => {
+          showSuccess(data.id, expiryHours, file.name);
+        }, 400);
+
+      } catch (err) {
+        console.error('Upload error:', err);
+        setStatus(`❌ Upload failed: ${err.message || 'Unknown error'}`, 'error');
+        uploadBtn.disabled = false;
+        uploadBtn.innerHTML = `
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          Retry Upload
+        `;
+        progressWrap.classList.remove('visible');
+      }
+    }
+
+    function showSuccess(fileId, expiryHours, filename) {
+      const uploadCard  = document.getElementById('upload-card');
+      const successCard = document.getElementById('success-card');
+
+      const shareUrl = `${window.location.origin}${window.location.pathname}?view=${fileId}`;
+      document.getElementById('share-link-input').value = shareUrl;
+      document.getElementById('expiry-info-text').textContent =
+        `Expires in ${expiryHours} hour${expiryHours > 1 ? 's' : ''} — auto-deleted after that`;
+      document.getElementById('success-desc').textContent =
+        `"${filename}" is ready. Share this link with the print shop. They can view and print — not download.`;
+
+      uploadCard.style.display = 'none';
+      successCard.classList.add('visible');
+    }
+
+    /* ============================================================
+       VIEW PAGE
+    ============================================================ */
+    async function initViewPage(id) {
+      renderLoadingUI();
+
+      try {
+        // 1. Fetch metadata
+        const { data: fileInfo, error } = await db
+          .from(CONFIG.tableName)
+          .select('*')
+          .eq('id', id)
+          .single();
+
+        if (error || !fileInfo) {
+          renderNotFoundUI();
+          return;
+        }
+
+        // 2. Check expiry
+        if (new Date(fileInfo.expires_at) <= new Date()) {
+          await softDeleteFile(fileInfo);
+          renderExpiredUI();
+          return;
+        }
+
+        // 3. Get a 5-minute signed URL (short-lived, can't be shared)
+        const { data: signed, error: signErr } = await db.storage
+          .from(CONFIG.bucketName)
+          .createSignedUrl(fileInfo.storage_path, 300);
+
+        if (signErr || !signed) throw new Error('Could not access document.');
+
+        // 4. Fetch file as blob into memory
+        const resp = await fetch(signed.signedUrl);
+        if (!resp.ok) throw new Error('Failed to load document.');
+        const blob = await resp.blob();
+
+        // 5. Render view page chrome
+        renderViewChrome(fileInfo);
+
+        // 6. Render document
+        if (fileInfo.content_type === 'application/pdf') {
+          await renderPDF(blob);
+        } else if (fileInfo.content_type.startsWith('image/')) {
+          renderImage(URL.createObjectURL(blob));
+        } else {
+          renderUnsupportedUI(fileInfo.content_type);
+        }
+
+        // 7. Increment view count silently
+        db.from(CONFIG.tableName)
+          .update({ view_count: (fileInfo.view_count || 0) + 1 })
+          .eq('id', id)
+          .then(() => {});
+
+        // 8. Start countdown timer
+        startCountdown(fileInfo.expires_at);
+
+      } catch (err) {
+        console.error('View error:', err);
+        renderErrorUI(err.message);
+      }
+    }
+
+    function renderLoadingUI() {
+      document.getElementById('app').innerHTML = `
+        <div class="view-page">
+          <div class="view-toolbar">
+            <div class="toolbar-left">
+              <div class="logo">
+                <div class="logo-icon" style="width:28px;height:28px;font-size:14px;">🔐</div>
+                <div class="logo-text" style="font-size:14px;">Print<span style="color:var(--amber)">Share</span></div>
+              </div>
+              <div class="toolbar-filename" style="color:var(--text-3)">Loading…</div>
+            </div>
+          </div>
+          <div class="skeleton">
+            <div class="skeleton-block" style="width:660px;max-width:90%;height:900px;"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderViewChrome(fileInfo) {
+      document.getElementById('app').innerHTML = `
+        <div class="view-page">
+          <div class="view-toolbar">
+            <div class="toolbar-left">
+              <div class="logo">
+                <div class="logo-icon" style="width:28px;height:28px;font-size:14px;">🔐</div>
+                <div class="logo-text" style="font-size:14px;">Print<span style="color:var(--amber)">Share</span></div>
+              </div>
+              <div class="toolbar-filename">${escapeHtml(fileInfo.original_name)}</div>
+            </div>
+            <div class="toolbar-right">
+              <div class="expiry-countdown" id="expiry-countdown">
+                ⏱ <span id="countdown-text">calculating…</span>
+              </div>
+              <button class="print-btn" onclick="window.print()">
+                🖨️ <span>Print Document</span>
+              </button>
+            </div>
+          </div>
+          <div class="doc-viewer" id="doc-viewer">
+            <!-- Document renders here -->
+          </div>
+          <div class="security-strip">
+            🔒 &nbsp; View-only document · Printing allowed · Download disabled ·
+            Expires ${new Date(fileInfo.expires_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}
+          </div>
+        </div>
+      `;
+    }
+
+    async function renderPDF(blob) {
+      const viewer = document.getElementById('doc-viewer');
+      const arrayBuffer = await blob.arrayBuffer();
+
+      let pdfDoc;
+      try {
+        pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      } catch (e) {
+        viewer.innerHTML = `<div class="state-center"><span class="state-icon">⚠️</span><h2>PDF Error</h2><p>${e.message}</p></div>`;
+        return;
+      }
+
+      const totalPages = pdfDoc.numPages;
+
+      for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+        const page     = await pdfDoc.getPage(pageNum);
+        const scale    = Math.min(1.8, (window.innerWidth * 0.9) / page.getViewport({ scale: 1 }).width);
+        const viewport = page.getViewport({ scale });
+
+        const wrap   = document.createElement('div');
+        wrap.className = 'pdf-page-wrap';
+
+        const canvas = document.createElement('canvas');
+        const ctx    = canvas.getContext('2d');
+        canvas.width  = viewport.width;
+        canvas.height = viewport.height;
+        canvas.style.width  = viewport.width + 'px';
+        canvas.style.height = viewport.height + 'px';
+        canvas.style.maxWidth = '100%';
+        canvas.setAttribute('draggable', 'false');
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        wrap.appendChild(canvas);
+        viewer.appendChild(wrap);
+
+        if (totalPages > 1) {
+          const lbl = document.createElement('div');
+          lbl.className = 'page-label';
+          lbl.textContent = `Page ${pageNum} of ${totalPages}`;
+          viewer.appendChild(lbl);
+        }
+      }
+    }
+
+    function renderImage(objectUrl) {
+      const viewer = document.getElementById('doc-viewer');
+      const wrap   = document.createElement('div');
+      wrap.className = 'image-wrapper';
+
+      const img = document.createElement('img');
+      img.src = objectUrl;
+      img.setAttribute('draggable', 'false');
+      img.oncontextmenu = () => false;
+
+      const overlay = document.createElement('div');
+      overlay.className = 'image-overlay';
+      overlay.oncontextmenu = e => e.preventDefault();
+
+      wrap.appendChild(img);
+      wrap.appendChild(overlay);
+      viewer.appendChild(wrap);
+    }
+
+    /* ============================================================
+       COUNTDOWN TIMER
+    ============================================================ */
+    function startCountdown(expiresAt) {
+      const expiryMs = new Date(expiresAt).getTime();
+      const el       = document.getElementById('expiry-countdown');
+      const txt      = document.getElementById('countdown-text');
+      if (!el || !txt) return;
+
+      function tick() {
+        const diff = expiryMs - Date.now();
+        if (diff <= 0) {
+          txt.textContent = 'Expired';
+          el.className = 'expiry-countdown urgent';
+          setTimeout(() => renderExpiredUI(), 2000);
+          return;
+        }
+
+        const h = Math.floor(diff / 3600000);
+        const m = Math.floor((diff % 3600000) / 60000);
+        const s = Math.floor((diff % 60000) / 1000);
+
+        if (h > 0) {
+          txt.textContent = `${h}h ${m}m`;
+        } else if (m > 5) {
+          txt.textContent = `${m}m ${s}s`;
+          el.className = 'expiry-countdown warning';
+        } else {
+          txt.textContent = `${m}m ${s}s`;
+          el.className = 'expiry-countdown urgent';
+        }
+
+        setTimeout(tick, 1000);
+      }
+
+      tick();
+    }
+
+    /* ============================================================
+       STATE PAGES
+    ============================================================ */
+    function renderExpiredUI() {
+      document.getElementById('app').innerHTML = `
+        <div class="state-center">
+          <span class="state-icon">💨</span>
+          <h2>Document Expired</h2>
+          <p>This document has passed its expiry time and has been permanently deleted. Ask the sender to share a new link.</p>
+        </div>
+      `;
+    }
+
+    function renderNotFoundUI() {
+      document.getElementById('app').innerHTML = `
+        <div class="state-center">
+          <span class="state-icon">🔍</span>
+          <h2>Document Not Found</h2>
+          <p>This link is invalid or the document has already been deleted. Double-check the URL or request a new link.</p>
+        </div>
+      `;
+    }
+
+    function renderErrorUI(msg) {
+      document.getElementById('app').innerHTML = `
+        <div class="state-center">
+          <span class="state-icon">⚠️</span>
+          <h2>Something Went Wrong</h2>
+          <p>${escapeHtml(msg || 'An unexpected error occurred. Please try again.')}</p>
+        </div>
+      `;
+    }
+
+    function renderUnsupportedUI(contentType) {
+      const viewer = document.getElementById('doc-viewer');
+      viewer.innerHTML = `
+        <div class="state-center">
+          <span class="state-icon">📎</span>
+          <h2>Preview Unavailable</h2>
+          <p>This file type (${escapeHtml(contentType)}) cannot be previewed in the browser. Only PDF and image files are supported for in-browser viewing.</p>
+        </div>
+      `;
+    }
+
+    /* ============================================================
+       CLEANUP — Deletes expired files from storage + DB
+    ============================================================ */
+    async function cleanupExpired() {
+      try {
+        const { data: expired } = await db
+          .from(CONFIG.tableName)
+          .select('id, storage_path')
+          .lt('expires_at', new Date().toISOString())
+          .eq('is_deleted', false);
+
+        if (!expired || expired.length === 0) return;
+
+        // Delete from storage
+        const paths = expired.map(f => f.storage_path);
+        await db.storage.from(CONFIG.bucketName).remove(paths);
+
+        // Mark as deleted in DB
+        const ids = expired.map(f => f.id);
+        await db.from(CONFIG.tableName)
+          .update({ is_deleted: true })
+          .in('id', ids);
+
+        console.log(`[PrintShare] Cleaned up ${expired.length} expired file(s)`);
+      } catch (err) {
+        // Silent fail — cleanup is best-effort
+        console.warn('[PrintShare] Cleanup error:', err.message);
+      }
+    }
+
+    async function softDeleteFile(fileInfo) {
+      try {
+        await db.storage.from(CONFIG.bucketName).remove([fileInfo.storage_path]);
+        await db.from(CONFIG.tableName).update({ is_deleted: true }).eq('id', fileInfo.id);
+      } catch (_) {}
+    }
+
+    /* ============================================================
+       UTILITIES
+    ============================================================ */
+    function setStatus(msg, type = '') {
+      const el = document.getElementById('upload-status');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = `upload-status ${type}`;
+    }
+
+    function formatBytes(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / 1048576).toFixed(1) + ' MB';
+    }
+
+    function getFileEmoji(mimeType) {
+      if (mimeType === 'application/pdf') return '📄';
+      if (mimeType.startsWith('image/')) return '🖼️';
+      return '📎';
+    }
+
+    function escapeHtml(str) {
+      const d = document.createElement('div');
+      d.appendChild(document.createTextNode(str || ''));
+      return d.innerHTML;
+    }
+  </script>
+</body>
+</html>
